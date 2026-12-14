@@ -1,8 +1,11 @@
 // ============================================================
-// PANEL DE ADMINISTRACIÓN — lógica de login y CRUD de propiedades
-// (usa `db` de js/firebase-config.js, que ya está cargado antes que este archivo)
+// PANEL DE ADMINISTRACIÓN — login, Cloudinary y CRUD en Firestore
 // ============================================================
 const auth = firebase.auth();
+
+// datos reemplazados
+const CLOUDINARY_CLOUD_NAME = 'k7i2j46i';
+const CLOUDINARY_UPLOAD_PRESET = 'emma_unsigned';
 
 // ---------- Helpers ----------
 function escapeHtml(str) {
@@ -10,19 +13,19 @@ function escapeHtml(str) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[s]));
 }
+
 function capitalize(str) {
   return str ? str.charAt(0).toUpperCase() + str.slice(1) : str;
 }
+
 function formatPrecio(precio, operacion) {
   const n = Number(precio) || 0;
   const formateado = '$' + n.toLocaleString('es-MX') + ' MXN';
   return operacion === 'renta' ? formateado + '/mes' : formateado;
 }
 
-// Redimensiona y comprime la imagen en el navegador para poder guardarla
-// directamente en Firestore (sin necesitar Firebase Storage, que ahora
-// requiere plan de pago). Devuelve una promesa con un data URL JPEG.
-function comprimirImagen(file, maxDim = 1280, calidad = 0.72) {
+// Comprime la imagen en el navegador y devuelve un Blob ligero (JPEG)
+function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -40,14 +43,51 @@ function comprimirImagen(file, maxDim = 1280, calidad = 0.72) {
         canvas.width = width;
         canvas.height = height;
         canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', calidad));
+        canvas.toBlob(
+          (blob) => blob ? resolve(blob) : reject(new Error('No se pudo comprimir la imagen.')),
+          'image/jpeg',
+          calidad
+        );
       };
-      img.onerror = reject;
+      img.onerror = () => reject(new Error('Formato de imagen no compatible en este navegador.'));
       img.src = e.target.result;
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
     reader.readAsDataURL(file);
   });
+}
+
+// Sube el Blob comprimido a Cloudinary y devuelve la URL pública segura
+async function subirACloudinary(blob) {
+  if (CLOUDINARY_CLOUD_NAME === 'TU_CLOUD_NAME' || CLOUDINARY_UPLOAD_PRESET === 'TU_UPLOAD_PRESET') {
+    throw new Error('Configura CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET al inicio de js/admin.js.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', blob, 'propiedad.jpg');
+  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+  formData.append('folder', 'emma-inmobiliaria');
+
+  const resp = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
+    method: 'POST',
+    body: formData
+  });
+
+  const json = await resp.json();
+  if (!resp.ok) {
+    throw new Error(json?.error?.message || 'Cloudinary rechazó la subida de la imagen.');
+  }
+  return json.secure_url;
+}
+
+// Evita que Firestore deje la interfaz congelada si la red o las reglas bloquean la petición
+function conTimeout(promesa, ms = 15000) {
+  return Promise.race([
+    promesa,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Tiempo de espera agotado con Firestore. Revisa tu conexión o que la base de datos exista en Firebase.')), ms)
+    )
+  ]);
 }
 
 // ---------- Referencias del DOM ----------
@@ -79,6 +119,7 @@ const formMsg = document.getElementById('form-msg');
 const listEl = document.getElementById('prop-list');
 
 const propiedadesCache = {};
+let imagenComprimidaBlob = null;
 
 // ---------- Login / logout ----------
 loginForm.addEventListener('submit', (e) => {
@@ -106,19 +147,25 @@ auth.onAuthStateChanged(user => {
 });
 
 // ---------- Vista previa de imagen ----------
-fImagen.addEventListener('change', () => {
+fImagen.addEventListener('change', async () => {
   const file = fImagen.files[0];
-  if (!file) { return; }
-  imgPreview.style.display = 'none';
-  delete imgPreview.dataset.compressed;
-  comprimirImagen(file).then(dataUrl => {
-    imgPreview.src = dataUrl;
+  imagenComprimidaBlob = null;
+  if (!file) {
+    imgPreview.style.display = 'none';
+    return;
+  }
+
+  try {
+    const blob = await comprimirImagenABlob(file);
+    imagenComprimidaBlob = blob;
+    imgPreview.src = URL.createObjectURL(blob);
     imgPreview.style.display = 'block';
-    imgPreview.dataset.compressed = dataUrl;
-  }).catch(() => {
+    formMsg.textContent = '';
+  } catch (err) {
+    imgPreview.style.display = 'none';
     formMsg.className = 'msg error';
-    formMsg.textContent = 'No se pudo procesar esa imagen. Intenta con otra.';
-  });
+    formMsg.textContent = err.message;
+  }
 });
 
 // ---------- Guardar (crear o actualizar) ----------
@@ -126,7 +173,6 @@ propForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   btnGuardar.disabled = true;
   formMsg.className = 'msg';
-  formMsg.textContent = 'Guardando…';
 
   try {
     const data = {
@@ -144,25 +190,32 @@ propForm.addEventListener('submit', async (e) => {
     };
 
     if (fImagen.files[0]) {
-      data.imagenUrl = imgPreview.dataset.compressed || await comprimirImagen(fImagen.files[0]);
+      formMsg.textContent = 'Subiendo foto…';
+      const blob = imagenComprimidaBlob || await comprimirImagenABlob(fImagen.files[0]);
+      data.imagenUrl = await subirACloudinary(blob);
     }
 
+    formMsg.textContent = 'Guardando propiedad…';
     const id = propId.value;
     if (id) {
-      await db.collection('propiedades').doc(id).update(data);
+      await conTimeout(db.collection('propiedades').doc(id).update(data));
     } else {
       if (!data.imagenUrl) data.imagenUrl = '';
       data.fechaCreacion = firebase.firestore.FieldValue.serverTimestamp();
-      await db.collection('propiedades').add(data);
+      await conTimeout(db.collection('propiedades').add(data));
     }
 
     formMsg.className = 'msg success';
-    formMsg.textContent = '✅ Propiedad guardada.';
+    formMsg.textContent = '✅ Propiedad guardada correctamente.';
     resetForm();
   } catch (err) {
     console.error('Error al guardar propiedad:', err);
     formMsg.className = 'msg error';
-    formMsg.textContent = '❌ Ocurrió un error al guardar. Intenta de nuevo.';
+    if (err.code === 'permission-denied') {
+      formMsg.textContent = '❌ Sin permisos en Firestore. Revisa las reglas de seguridad.';
+    } else {
+      formMsg.textContent = '❌ ' + (err.message || 'Ocurrió un error al guardar.');
+    }
   } finally {
     btnGuardar.disabled = false;
   }
@@ -172,8 +225,8 @@ function resetForm() {
   propForm.reset();
   propId.value = '';
   fCiudad.value = 'Oaxaca de Juárez';
+  imagenComprimidaBlob = null;
   imgPreview.style.display = 'none';
-  delete imgPreview.dataset.compressed;
   formTitle.textContent = 'Agregar propiedad';
   btnGuardar.textContent = 'Guardar propiedad';
   btnCancelar.style.display = 'none';
@@ -208,7 +261,7 @@ db.collection('propiedades').orderBy('fechaCreacion', 'desc').onSnapshot(snapsho
   });
 }, err => {
   console.error('Error cargando propiedades:', err);
-  listEl.innerHTML = '<p>No se pudieron cargar las propiedades.</p>';
+  listEl.innerHTML = '<p>No se pudieron cargar las propiedades (' + escapeHtml(err.code || err.message) + ').</p>';
 });
 
 listEl.addEventListener('click', (e) => {
@@ -234,7 +287,7 @@ function cargarParaEditar(id) {
   fResumen.value = p.resumen || '';
   fFicha.value = p.fichaTecnica || '';
   fImagen.value = '';
-  delete imgPreview.dataset.compressed;
+  imagenComprimidaBlob = null;
   if (p.imagenUrl) {
     imgPreview.src = p.imagenUrl;
     imgPreview.style.display = 'block';
@@ -251,9 +304,9 @@ function cargarParaEditar(id) {
 async function eliminarPropiedad(id) {
   if (!confirm('¿Seguro que quieres eliminar esta propiedad? Esta acción no se puede deshacer.')) return;
   try {
-    await db.collection('propiedades').doc(id).delete();
+    await conTimeout(db.collection('propiedades').doc(id).delete());
   } catch (err) {
     console.error('Error al eliminar:', err);
-    alert('No se pudo eliminar. Intenta de nuevo.');
+    alert('No se pudo eliminar: ' + (err.message || 'Intenta de nuevo.'));
   }
 }
