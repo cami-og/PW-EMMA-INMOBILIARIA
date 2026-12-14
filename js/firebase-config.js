@@ -29,4 +29,4 @@ const db = firebase.firestore();
 // Esta línea obliga a usar "long polling" clásico en vez de dejar que el SDK
 // lo detecte solo, lo cual es más lento por petición pero mucho más estable
 // en redes restrictivas.
-db.settings({ experimentalForceLongPolling: true });
+db.settings({ experimentalAutoDetectLongPolling: true });
