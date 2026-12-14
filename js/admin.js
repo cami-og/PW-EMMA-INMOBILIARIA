@@ -81,7 +81,7 @@ async function subirACloudinary(blob) {
 }
 
 // Evita que Firestore deje la interfaz congelada si la red o las reglas bloquean la petición
-function conTimeout(promesa, ms = 15000) {
+function conTimeout(promesa, ms = 30000) {
   return Promise.race([
     promesa,
     new Promise((_, reject) =>
