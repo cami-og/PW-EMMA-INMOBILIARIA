@@ -1,11 +1,15 @@
+
 // ============================================================
-// PANEL DE ADMINISTRACIÓN — login, Cloudinary y CRUD en Firestore
+// PANEL DE ADMINISTRACIÓN — login, Cloudinary y Firestore REST API
 // ============================================================
 const auth = firebase.auth();
 
-// datos reemplazados
+//datos de cloudinary
 const CLOUDINARY_CLOUD_NAME = 'k7i2j46i';
 const CLOUDINARY_UPLOAD_PRESET = 'emma_unsigned';
+
+const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+const FIRESTORE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/propiedades`;
 
 // ---------- Helpers ----------
 function escapeHtml(str) {
@@ -22,6 +26,25 @@ function formatPrecio(precio, operacion) {
   const n = Number(precio) || 0;
   const formateado = '$' + n.toLocaleString('es-MX') + ' MXN';
   return operacion === 'renta' ? formateado + '/mes' : formateado;
+}
+
+// Convierte un objeto JS al formato de campos de Firestore REST API
+function toFirestoreFields(obj) {
+  const fields = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (val === null || val === undefined) {
+      fields[key] = { nullValue: null };
+    } else if (val instanceof Date) {
+      fields[key] = { timestampValue: val.toISOString() };
+    } else if (typeof val === 'number') {
+      fields[key] = { doubleValue: val };
+    } else if (typeof val === 'boolean') {
+      fields[key] = { booleanValue: val };
+    } else {
+      fields[key] = { stringValue: String(val) };
+    }
+  }
+  return fields;
 }
 
 // Comprime la imagen en el navegador y devuelve un Blob ligero (JPEG)
@@ -49,7 +72,7 @@ function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
           calidad
         );
       };
-      img.onerror = () => reject(new Error('Formato de imagen no compatible en este navegador.'));
+      img.onerror = () => reject(new Error('Formato de imagen no compatible.'));
       img.src = e.target.result;
     };
     reader.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
@@ -57,10 +80,10 @@ function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
   });
 }
 
-// Sube el Blob comprimido a Cloudinary y devuelve la URL pública segura
+// Sube el Blob comprimido a Cloudinary y devuelve la URL pública
 async function subirACloudinary(blob) {
   if (CLOUDINARY_CLOUD_NAME === 'TU_CLOUD_NAME' || CLOUDINARY_UPLOAD_PRESET === 'TU_UPLOAD_PRESET') {
-    throw new Error('Configura CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET al inicio de js/admin.js.');
+    throw new Error('Falta configurar CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET en js/admin.js.');
   }
 
   const formData = new FormData();
@@ -80,14 +103,57 @@ async function subirACloudinary(blob) {
   return json.secure_url;
 }
 
-// Evita que Firestore deje la interfaz congelada si la red o las reglas bloquean la petición
-function conTimeout(promesa, ms = 30000) {
-  return Promise.race([
-    promesa,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Tiempo de espera agotado con Firestore. Revisa tu conexión o que la base de datos exista en Firebase.')), ms)
-    )
-  ]);
+// Escribe, actualiza o borra en Firestore vía HTTP estándar (evita bloqueos de Write/channel)
+async function guardarEnFirestoreREST(data, id = '') {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+  const token = await user.getIdToken();
+
+  const fields = toFirestoreFields(data);
+  let url = FIRESTORE_URL;
+  let method = 'POST';
+
+  if (id) {
+    const mask = Object.keys(fields)
+      .map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`)
+      .join('&');
+    url = `${FIRESTORE_URL}/${encodeURIComponent(id)}?${mask}`;
+    method = 'PATCH';
+  }
+
+  const resp = await fetch(url, {
+    method,
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ fields })
+  });
+
+  if (!resp.ok) {
+    const errJson = await resp.json().catch(() => ({}));
+    if (resp.status === 403) {
+      throw new Error('Sin permisos en Firestore. Revisa las reglas de seguridad.');
+    }
+    throw new Error(errJson?.error?.message || `Error HTTP ${resp.status} al guardar en Firestore.`);
+  }
+  return resp.json();
+}
+
+async function eliminarEnFirestoreREST(id) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+  const token = await user.getIdToken();
+
+  const resp = await fetch(`${FIRESTORE_URL}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { 'Authorization': `Bearer ${token}` }
+  });
+
+  if (!resp.ok) {
+    const errJson = await resp.json().catch(() => ({}));
+    throw new Error(errJson?.error?.message || `Error HTTP ${resp.status} al eliminar.`);
+  }
 }
 
 // ---------- Referencias del DOM ----------
@@ -197,13 +263,12 @@ propForm.addEventListener('submit', async (e) => {
 
     formMsg.textContent = 'Guardando propiedad…';
     const id = propId.value;
-    if (id) {
-      await conTimeout(db.collection('propiedades').doc(id).update(data));
-    } else {
+    if (!id) {
       if (!data.imagenUrl) data.imagenUrl = '';
-      data.fechaCreacion = firebase.firestore.FieldValue.serverTimestamp();
-      await conTimeout(db.collection('propiedades').add(data));
+      data.fechaCreacion = new Date();
     }
+
+    await guardarEnFirestoreREST(data, id);
 
     formMsg.className = 'msg success';
     formMsg.textContent = '✅ Propiedad guardada correctamente.';
@@ -211,11 +276,7 @@ propForm.addEventListener('submit', async (e) => {
   } catch (err) {
     console.error('Error al guardar propiedad:', err);
     formMsg.className = 'msg error';
-    if (err.code === 'permission-denied') {
-      formMsg.textContent = '❌ Sin permisos en Firestore. Revisa las reglas de seguridad.';
-    } else {
-      formMsg.textContent = '❌ ' + (err.message || 'Ocurrió un error al guardar.');
-    }
+    formMsg.textContent = '❌ ' + (err.message || 'Ocurrió un error al guardar.');
   } finally {
     btnGuardar.disabled = false;
   }
@@ -304,7 +365,7 @@ function cargarParaEditar(id) {
 async function eliminarPropiedad(id) {
   if (!confirm('¿Seguro que quieres eliminar esta propiedad? Esta acción no se puede deshacer.')) return;
   try {
-    await conTimeout(db.collection('propiedades').doc(id).delete());
+    await eliminarEnFirestoreREST(id);
   } catch (err) {
     console.error('Error al eliminar:', err);
     alert('No se pudo eliminar: ' + (err.message || 'Intenta de nuevo.'));
