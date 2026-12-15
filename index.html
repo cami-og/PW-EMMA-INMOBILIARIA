@@ -38,7 +38,7 @@
       <button id="navToggle" class="nav-toggle" aria-label="Abrir menu">☰</button>
       <nav id="navMenu" class="nav-menu">
         <a href="#servicios">Servicios</a>
-        <a href="#listado">Catálogo</a>
+        <a href="catalogo.html">Catálogo</a>
         <a href="#blog">Blog</a>
         <a href="#mision">Misión</a>
         <a href="#contacto">Contacto</a>
@@ -235,34 +235,24 @@
       </div>
     </section>
 
-    <!-- CATÁLOGO -->
+        <!-- VISTA PREVIA DEL CATÁLOGO -->
     <section id="listado" class="section-alt colorb">
       <div class="container">
-        <h2 class="section-title">Catálogo de propiedades</h2>
-        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 1rem">
-          <select id="filtro-tipo" aria-label="Filtrar por tipo">
-            <option value="">Tipo (todos)</option>
-            <option value="casa">Casa</option>
-            <option value="terreno">Terreno</option>
-            <option value="local">Local</option>
-            <option value="departamento">Departamento</option>
-          </select>
-          <select id="filtro-operacion" aria-label="Filtrar por operación">
-            <option value="">Operación (todas)</option>
-            <option value="venta">Venta</option>
-            <option value="renta">Renta</option>
-          </select>
-          <input id="filtro-buscar" type="search" placeholder="Buscar colonia, m², recámaras…" aria-label="Buscar" />
-          <button class="btn" id="btn-filtrar">Filtrar</button>
-        </div>
-        <div class="grid grid-4" id="cards">
+        <h2 class="section-title">Propiedades destacadas</h2>
+        <p class="lead">Explora algunas de nuestras opciones más recientes en Oaxaca.</p>
+    
+        <div class="grid grid-4" id="cards" data-modo="preview">
           <p id="cards-loading">Cargando propiedades…</p>
         </div>
-          <p class="disclaimer" style="margin-top:1rem">Imágenes ilustrativas. Precios y disponibilidad sujetos a cambio
-          sin
-          previo aviso.
-          </p>
+    
+        <div style="text-align:center;margin-top:1.75rem">
+          <a class="btn" href="catalogo.html">🔎 Ver catálogo completo →</a>
         </div>
+    
+        <p class="disclaimer" style="margin-top:1rem">
+          Imágenes ilustrativas. Precios y disponibilidad sujetos a cambio sin previo aviso.
+        </p>
+      </div>
     </section>
 
     <!-- Modal Genérico para Fichas -->
@@ -422,7 +412,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js"></script>
 
-  <script src="js/main.js"></script>
+  <script src="js/main.js?v=2"></script>
 
 </body>
 
