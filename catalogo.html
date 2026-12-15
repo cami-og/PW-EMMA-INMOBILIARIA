@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Catálogo de propiedades — Emma Inmobiliaria</title>
+  <meta name="description"
+    content="Catálogo completo de casas, terrenos, departamentos y locales comerciales en venta y renta en Oaxaca." />
+  <link rel="icon" href="img/logo.png" type="image/png" />
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Inter:wght@300;400;600&display=swap" />
+  <link rel="stylesheet" href="css/styles.css?v=2" />
+</head>
+
+<body>
+  <!-- Barra fija de contacto rápido -->
+  <div class="cta-bar" aria-label="Accesos rápidos">
+    <a class="btn" href="https://wa.me/529515470557?text=Hola%20Emma,%20me%20interesa%20una%20propiedad" target="_blank"
+      rel="noopener">💬 WhatsApp</a>
+    <a class="btn secondary" href="index.html#formulario">📅 Agendar cita</a>
+  </div>
+
+  <header class="site-header">
+    <div class="container nav">
+      <a href="index.html" class="brand">
+        <img src="img/logo.png" alt="Emma logo" class="logo">
+        <div class="brand-text">
+          <h1>Emma</h1>
+          <small>Agente inmobiliaria - Oaxaca, México</small>
+        </div>
+      </a>
+      <button id="navToggle" class="nav-toggle" aria-label="Abrir menu">☰</button>
+      <nav id="navMenu" class="nav-menu">
+        <a href="index.html#servicios">Servicios</a>
+        <a href="catalogo.html">Catálogo</a>
+        <a href="index.html#blog">Blog</a>
+        <a href="index.html#mision">Misión</a>
+        <a href="index.html#contacto">Contacto</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- CATÁLOGO COMPLETO -->
+  <section id="listado" class="section-alt colorb" style="padding-top:2rem">
+    <div class="container">
+      <div style="margin-bottom:.75rem">
+        <a href="index.html" style="text-decoration:none;font-weight:600">← Volver al inicio</a>
+      </div>
+      <h2 class="section-title">Catálogo completo de propiedades</h2>
+      <p class="lead">Filtra por tipo de inmueble, operación o busca por colonia y características.</p>
+
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0">
+        <select id="filtro-tipo" aria-label="Filtrar por tipo">
+          <option value="">Tipo (todos)</option>
+          <option value="casa">Casa</option>
+          <option value="terreno">Terreno</option>
+          <option value="local">Local</option>
+          <option value="departamento">Departamento</option>
+        </select>
+        <select id="filtro-operacion" aria-label="Filtrar por operación">
+          <option value="">Operación (todas)</option>
+          <option value="venta">Venta</option>
+          <option value="renta">Renta</option>
+        </select>
+        <input id="filtro-buscar" type="search" placeholder="Buscar colonia, m², recámaras…" aria-label="Buscar" />
+        <button class="btn" id="btn-filtrar" type="button">Filtrar</button>
+      </div>
+
+      <p id="contador-resultados" class="disclaimer" style="margin-bottom:.75rem"></p>
+
+      <div class="grid grid-4" id="cards" data-modo="completo">
+        <p id="cards-loading">Cargando propiedades…</p>
+      </div>
+
+      <p class="disclaimer" style="margin-top:1.25rem">
+        Imágenes ilustrativas. Precios y disponibilidad sujetos a cambio sin previo aviso.
+      </p>
+    </div>
+  </section>
+
+  <!-- Modal Genérico para Fichas -->
+  <dialog id="modal"
+    style="border:none;border-radius:1rem;max-width:720px;width:92%;padding:3vw;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+    <div class="pad">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem">
+        <strong>Detalle</strong>
+        <button class="btn link" onclick="cerrarModal()">✖ Cerrar</button>
+      </div>
+      <div id="modal-content" style="margin-top:.5rem"></div>
+    </div>
+  </dialog>
+
+  <footer class="footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <img src="img/logo.png" alt="Emma logo" class="logo small">
+        <h3>Emma</h3>
+        <p>Tu socia inmobiliaria en Oaxaca — asesoría personalizada y acompañamiento en todo el proceso.</p>
+      </div>
+      <div>
+        <h4>Contacto</h4>
+        <ul class="contact-list">
+          <li>✉️ emma.inmobiliaria.oax@gmail.com</li>
+          <li>📞 +52 951 547 0557</li>
+          <li>📍 Oaxaca de Juárez, Oax.</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Enlaces rápidos</h4>
+        <ul class="contact-list">
+          <li><a href="index.html#servicios">Servicios</a></li>
+          <li><a href="catalogo.html">Catálogo</a></li>
+          <li><a href="index.html#blog">Blog</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="copy">© 2025 Emma — Agente Inmobiliaria</div>
+  </footer>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/main.js?v=2"></script>
+</body>
+
+</html>
