@@ -206,18 +206,24 @@ contenedorCards?.addEventListener('click', (e) => {
 });
 
 // Inicializar Slick Carousel (solo en index.html)
-if (typeof $ !== 'undefined' && $('.carousel').length) {
-  $('.carousel').slick({
-    centerMode: true,
-    centerPadding: '60px',
-    prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
-    nextArrow: "<img src='img/atras.png' class='next' alt='Siguiente'>",
-    slidesToShow: 3,
-    responsive: [
-      { breakpoint: 1024, settings: { arrows: true, centerMode: false, slidesToShow: 2 } },
-      { breakpoint: 768, settings: { arrows: false, centerMode: false, slidesToShow: 1 } },
-      { breakpoint: 480, settings: { arrows: false, centerMode: false, slidesToShow: 1 } }
-    ]
+if (typeof $ !== 'undefined' && $.fn && $.fn.slick && $('.carousel').length) {
+  $(function () {
+    const $carrusel = $('.carousel');
+    if (!$carrusel.hasClass('slick-initialized')) {
+      $carrusel.slick({
+        centerMode: true,
+        centerPadding: '60px',
+        prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
+        nextArrow: "<img src='img/atras.png' class='next' alt='Siguiente'>",
+        slidesToShow: 3,
+        responsive: [
+          { breakpoint: 1024, settings: { arrows: true, centerMode: false, slidesToShow: 2 } },
+          { breakpoint: 768, settings: { arrows: false, centerMode: false, slidesToShow: 1 } },
+          { breakpoint: 480, settings: { arrows: false, centerMode: false, slidesToShow: 1 } }
+        ]
+      });
+    }
+    setTimeout(() => $carrusel.slick('setPosition'), 200);
   });
 }
 
