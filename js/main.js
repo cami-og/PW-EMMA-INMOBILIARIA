@@ -3,7 +3,7 @@ const navMenu = document.getElementById("navMenu");
 navToggle?.addEventListener("click", () => document.body.classList.toggle("nav-open"));
 navMenu?.querySelectorAll("a").forEach(a => a.addEventListener("click", () => document.body.classList.remove("nav-open")));
 
-// Smooth scroll for anchor links
+// Smooth scroll para enlaces internos (#...)
 document.querySelectorAll('a[href^="#"]').forEach(link => {
   link.addEventListener("click", function (e) {
     const target = document.querySelector(this.getAttribute("href"));
@@ -15,24 +15,18 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
   });
 });
 
-// Año dinámico
-// (comentado para que aparezcan las fichas técnicas del catálogo)
-// document.getElementById('anio').textContent = new Date().getFullYear();
-
 // ============================================================
-// CATÁLOGO DE PROPIEDADES (cargado desde Firebase Firestore)
+// CATÁLOGO DE PROPIEDADES (Firestore)
 // ============================================================
 const filtroTipo = document.getElementById('filtro-tipo');
 const filtroOp = document.getElementById('filtro-operacion');
 const filtroBuscar = document.getElementById('filtro-buscar');
 const btnFiltrar = document.getElementById('btn-filtrar');
+const contadorResultados = document.getElementById('contador-resultados');
 const contenedorCards = document.getElementById('cards');
 
-// Guarda los datos de cada propiedad por su id de Firestore,
-// para poder mostrarlos en la ficha técnica sin volver a pedirlos.
 const propiedadesCache = {};
 
-// Imagen de respaldo cuando una propiedad todavía no tiene foto
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240">' +
   '<rect width="100%" height="100%" fill="#eee"/>' +
@@ -56,7 +50,6 @@ function formatPrecio(precio, operacion) {
   return operacion === 'renta' ? formateado + '/mes' : formateado;
 }
 
-// Construye una tarjeta (article.card) igual al diseño original, pero con datos dinámicos
 function crearTarjeta(id, p) {
   const esRenta = p.operacion === 'renta';
   const article = document.createElement('article');
@@ -82,8 +75,8 @@ function crearTarjeta(id, p) {
         ${p.tipo ? `<span class="tag">${escapeHtml(capitalize(p.tipo))}</span>` : ''}
       </div>
       <div style="margin-top:.75rem;display:flex;gap:.5rem;flex-wrap:wrap">
-        <button class="btn" data-ficha="${id}">📄 Ficha técnica</button>
-        <a class="btn secondary" href="#formulario" data-interesa="${id}">📩 Me interesa</a>
+        <button class="btn" type="button" data-ficha="${id}">📄 Ficha técnica</button>
+        <a class="btn secondary" href="index.html#formulario" data-interesa="${id}">📩 Me interesa</a>
       </div>
     </div>
   `;
@@ -91,9 +84,11 @@ function crearTarjeta(id, p) {
 }
 
 function renderPropiedades(snapshot) {
+  if (!contenedorCards) return;
   contenedorCards.innerHTML = '';
   if (snapshot.empty) {
     contenedorCards.innerHTML = '<p>Aún no hay propiedades publicadas. Vuelve pronto.</p>';
+    if (contadorResultados) contadorResultados.textContent = '';
     return;
   }
   snapshot.forEach(doc => {
@@ -101,33 +96,53 @@ function renderPropiedades(snapshot) {
     propiedadesCache[doc.id] = p;
     contenedorCards.appendChild(crearTarjeta(doc.id, p));
   });
+  if (contadorResultados) {
+    contadorResultados.textContent = `Mostrando ${snapshot.size} propiedad(es).`;
+  }
 }
 
-// Carga inicial del catálogo desde Firestore
-db.collection('propiedades').orderBy('fechaCreacion', 'desc').get()
-  .then(renderPropiedades)
-  .catch(err => {
-    console.error('Error cargando propiedades:', err);
-    contenedorCards.innerHTML = '<p>No se pudieron cargar las propiedades. Intenta más tarde.</p>';
-  });
+if (contenedorCards) {
+  const esCatalogoCompleto = contenedorCards.dataset.modo === 'completo';
+  let consulta = db.collection('propiedades').orderBy('fechaCreacion', 'desc');
+  if (!esCatalogoCompleto) {
+    consulta = consulta.limit(8);
+  }
 
-// Filtro básico de catálogo (siempre lee las tarjetas actuales del DOM,
-// así funciona sin importar cuándo terminó de cargar Firestore)
+  consulta.get()
+    .then(renderPropiedades)
+    .catch(err => {
+      console.error('Error cargando propiedades:', err);
+      contenedorCards.innerHTML = '<p>No se pudieron cargar las propiedades. Intenta más tarde.</p>';
+    });
+}
+
+// Filtros (activos en catalogo.html)
 function aplicarFiltros() {
+  if (!filtroTipo || !filtroOp || !filtroBuscar) return;
   const t = filtroTipo.value.trim();
   const o = filtroOp.value.trim();
   const q = filtroBuscar.value.trim().toLowerCase();
+  let visibles = 0;
+
   document.querySelectorAll('#cards article.card').forEach(c => {
     const okT = !t || c.dataset.tipo === t;
     const okO = !o || c.dataset.operacion === o;
     const okQ = !q || (c.dataset.tags || '').includes(q);
-    c.style.display = (okT && okO && okQ) ? 'block' : 'none';
+    const mostrar = okT && okO && okQ;
+    c.style.display = mostrar ? 'block' : 'none';
+    if (mostrar) visibles++;
   });
-}
-btnFiltrar.addEventListener('click', aplicarFiltros);
-filtroBuscar.addEventListener('input', aplicarFiltros);
 
-// Modal de ficha técnica (el contenido ahora sale de propiedadesCache, no de <template>)
+  if (contadorResultados) {
+    contadorResultados.textContent = `Mostrando ${visibles} propiedad(es).`;
+  }
+}
+btnFiltrar?.addEventListener('click', aplicarFiltros);
+filtroTipo?.addEventListener('change', aplicarFiltros);
+filtroOp?.addEventListener('change', aplicarFiltros);
+filtroBuscar?.addEventListener('input', aplicarFiltros);
+
+// Modal de ficha técnica
 const modal = document.getElementById('modal');
 const modalContent = document.getElementById('modal-content');
 function abrirFicha(id) {
@@ -147,119 +162,81 @@ function abrirFicha(id) {
   `;
   modal.showModal();
 }
-function cerrarModal() { modal.close(); }
-window.abrirFicha = abrirFicha; window.cerrarModal = cerrarModal;
+function cerrarModal() { modal?.close(); }
+window.abrirFicha = abrirFicha;
+window.cerrarModal = cerrarModal;
 
-// Prellenar propiedad en el formulario
+// Prellenar propiedad en el formulario de contacto
 function prellenar(nombre) {
   const input = document.getElementById('propiedad');
-  if (input) { input.value = nombre; document.getElementById('formulario').scrollIntoView({ behavior: 'smooth' }); }
+  const formSec = document.getElementById('formulario');
+  if (input && formSec) {
+    input.value = nombre;
+    formSec.scrollIntoView({ behavior: 'smooth' });
+  }
 }
 window.prellenar = prellenar;
 
-// Delega los clics de "Ficha técnica" y "Me interesa" (los botones se crean dinámicamente)
-contenedorCards.addEventListener('click', (e) => {
+// Si llegan desde catalogo.html con ?propiedad=..., prellena el formulario automáticamente
+const paramsUrl = new URLSearchParams(window.location.search);
+const propiedadDesdeCatalogo = paramsUrl.get('propiedad');
+if (propiedadDesdeCatalogo) {
+  window.addEventListener('DOMContentLoaded', () => prellenar(propiedadDesdeCatalogo));
+}
+
+// Clics en tarjetas ("Ficha técnica" y "Me interesa")
+contenedorCards?.addEventListener('click', (e) => {
   const btnFicha = e.target.closest('[data-ficha]');
-  if (btnFicha) { abrirFicha(btnFicha.dataset.ficha); return; }
-  const btnInteresa = e.target.closest('[data-interesa]');
-  if (btnInteresa) {
-    const p = propiedadesCache[btnInteresa.dataset.interesa];
-    prellenar(p ? p.titulo : '');
-  }
-});
-// Inicializar Slick Carousel
-$('.carousel').slick({
-  centerMode: true,
-  centerPadding: '60px',
-  prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
-  nextArrow: "<img src='img/atras.png' class='next' alt='Siguiente'>",
-  slidesToShow: 3,
-  responsive: [
-    {
-      breakpoint: 1024, // laptops/tablets en horizontal
-      settings: {
-        arrows: true,
-        centerMode: false,
-        slidesToShow: 2
-      }
-    },
-    {
-      breakpoint: 768, // tablets en vertical
-      settings: {
-        arrows: false,
-        centerMode: false,
-        slidesToShow: 1
-      }
-    },
-    {
-      breakpoint: 480, // celulares chicos
-      settings: {
-        arrows: false,
-        centerMode: false,
-        slidesToShow: 1
-      }
-    }
-  ]
-});
-
-// FAQ Accordion
-document.querySelectorAll('.faq-item').forEach(item => {
-  item.querySelector('.faq-question').addEventListener('click', () => {
-    const openItem = document.querySelector('.faq-item.open');
-    if (openItem && openItem !== item) {
-      openItem.classList.remove('open');
-      openItem.querySelector('.faq-answer').style.maxHeight = null;
-    }
-    item.classList.toggle('open');
-    const answer = item.querySelector('.faq-answer');
-    if (item.classList.contains('open')) {
-      answer.style.maxHeight = answer.scrollHeight + 'px';
-    } else {
-      answer.style.maxHeight = null;
-    }
-  });
-});
-
-// Inicializar EmailJS con tu Public Key
-emailjs.init("wEMk-HCEZO7-5uuCM");
-
-const form = document.getElementById("service_7eivika");
-const estado = document.getElementById("estado");
-
-form.addEventListener("submit", function(event) {
-  event.preventDefault();
-  estado.textContent = "Enviando...";
-
-  emailjs.sendForm("service_7eivika", "template_n5he81t", this)
-    .then(() => {
-      estado.textContent = "✅ ¡Mensaje enviado con éxito!";
-      form.reset();
-    })
-    .catch((err) => {
-      console.error("Error:", err);
-      estado.textContent = "❌ Ocurrió un error. Intenta de nuevo.";
-    });
-});
-// End of main.js
-/*
-// Simular envío de formulario (puedes conectar con Formspree o backend)
-const form = document.getElementById('form-contacto');
-const estado = document.getElementById('estado');
-form.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const data = Object.fromEntries(new FormData(form).entries());
-  // Validación mínima
-  if (!data.nombre || !data.email || !data.mensaje) {
-    estado.textContent = 'Por favor completa los campos requeridos.';
-    estado.style.color = '#b00020';
+  if (btnFicha) {
+    abrirFicha(btnFicha.dataset.ficha);
     return;
   }
-  // Aquí podrías usar fetch hacia un servicio externo (Formspree):
-  // fetch('https://formspree.io/f/XXXXX', {method:'POST', headers:{'Accept':'application/json'}, body:new FormData(form)})
-  //  .then(()=> { ... })
-  estado.textContent = '¡Gracias! Tu mensaje fue enviado (simulado). Te contactaré pronto.';
-  estado.style.color = '#2f7a67';
-  form.reset();
-});*/
 
+  const btnInteresa = e.target.closest('[data-interesa]');
+  if (btnInteresa) {
+    e.preventDefault();
+    const p = propiedadesCache[btnInteresa.dataset.interesa];
+    const titulo = p ? p.titulo : '';
+    if (document.getElementById('propiedad')) {
+      prellenar(titulo);
+    } else {
+      window.location.href = `index.html?propiedad=${encodeURIComponent(titulo)}#formulario`;
+    }
+  }
+});
 
+// Inicializar Slick Carousel (solo en index.html)
+if (typeof $ !== 'undefined' && $('.carousel').length) {
+  $('.carousel').slick({
+    centerMode: true,
+    centerPadding: '60px',
+    prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
+    nextArrow: "<img src='img/atras.png' class='next' alt='Siguiente'>",
+    slidesToShow: 3,
+    responsive: [
+      { breakpoint: 1024, settings: { arrows: true, centerMode: false, slidesToShow: 2 } },
+      { breakpoint: 768, settings: { arrows: false, centerMode: false, slidesToShow: 1 } },
+      { breakpoint: 480, settings: { arrows: false, centerMode: false, slidesToShow: 1 } }
+    ]
+  });
+}
+
+// EmailJS (solo en index.html)
+const form = document.getElementById("service_7eivika");
+const estado = document.getElementById("estado");
+if (form && typeof emailjs !== 'undefined') {
+  emailjs.init("wEMk-HCEZO7-5uuCM");
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    estado.textContent = "Enviando...";
+    emailjs.sendForm("service_7eivika", "template_n5he81t", this)
+      .then(() => {
+        estado.textContent = "✅ ¡Mensaje enviado con éxito!";
+        form.reset();
+      })
+      .catch((err) => {
+        console.error("Error:", err);
+        estado.textContent = "❌ Ocurrió un error. Intenta de nuevo.";
+      });
+  });
+}
