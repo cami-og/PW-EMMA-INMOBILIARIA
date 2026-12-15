@@ -1087,3 +1087,11 @@ input[type="radio"] {
     font-size: 0.82rem;
   }
 }
+
+.carousel,
+.slick-slider,
+.slick-list {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
