@@ -18,6 +18,8 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
 // ============================================================
 // CATÁLOGO DE PROPIEDADES (Firestore)
 // ============================================================
+const TELEFONO_WHATSAPP = '529515470557';
+
 const filtroTipo = document.getElementById('filtro-tipo');
 const filtroOp = document.getElementById('filtro-operacion');
 const filtroBuscar = document.getElementById('filtro-buscar');
@@ -60,6 +62,18 @@ function crearTarjeta(id, p) {
   article.dataset.tags = [p.titulo, p.colonia, p.ciudad, p.tipo, p.resumen]
     .filter(Boolean).join(' ').toLowerCase();
 
+  const precioTexto = formatPrecio(p.precio, p.operacion);
+  const ubicacionTexto = [p.colonia, p.ciudad].filter(Boolean).join(', ');
+  const mensajeWa = [
+    `Hola Emma, me interesa esta propiedad que vi en tu página:`,
+    `• *${p.titulo || 'Propiedad'}*`,
+    `• Operación: ${esRenta ? 'Renta' : 'Venta'}`,
+    ubicacionTexto ? `• Ubicación: ${ubicacionTexto}` : '',
+    `• Precio: ${precioTexto}`
+  ].filter(Boolean).join('\n');
+
+  const urlWa = `https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(mensajeWa)}`;
+
   article.innerHTML = `
     <div style="position:relative">
       <span class="label"${esRenta ? ' style="background:#2f7a67"' : ''}>${esRenta ? 'En renta' : 'En venta'}</span>
@@ -67,7 +81,7 @@ function crearTarjeta(id, p) {
     </div>
     <div class="pad npadding">
       <h3 style="margin:.25rem 0">${escapeHtml(p.titulo || '')}</h3>
-      <div class="price">${formatPrecio(p.precio, p.operacion)}</div>
+      <div class="price">${precioTexto}</div>
       <p>${escapeHtml(p.resumen || '')}</p>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
         ${p.colonia ? `<span class="tag">${escapeHtml(p.colonia)}</span>` : ''}
@@ -75,7 +89,8 @@ function crearTarjeta(id, p) {
         ${p.tipo ? `<span class="tag">${escapeHtml(capitalize(p.tipo))}</span>` : ''}
       </div>
       <div style="margin-top:.75rem;display:flex;gap:.5rem;flex-wrap:wrap">
-        <button class="btn" type="button" data-ficha="${id}">📄 Ficha técnica</button>
+        <a class="btn" href="${urlWa}" target="_blank" rel="noopener" style="background:#128C7E;border-color:#128C7E;color:#fff">💬 WhatsApp</a>
+        <button class="btn secondary" type="button" data-ficha="${id}">📄 Ficha técnica</button>
         <a class="btn secondary" href="index.html#formulario" data-interesa="${id}">📩 Me interesa</a>
       </div>
     </div>
@@ -177,7 +192,6 @@ function prellenar(nombre) {
 }
 window.prellenar = prellenar;
 
-// Si llegan desde catalogo.html con ?propiedad=..., prellena el formulario automáticamente
 const paramsUrl = new URLSearchParams(window.location.search);
 const propiedadDesdeCatalogo = paramsUrl.get('propiedad');
 if (propiedadDesdeCatalogo) {
@@ -206,11 +220,9 @@ contenedorCards?.addEventListener('click', (e) => {
 });
 
 // Inicializar Slick Carousel (solo en index.html)
-if (typeof $ !== 'undefined' && $.fn && $.fn.slick && $('.carousel').length) {
-  $(function () {
-    const $carrusel = $('.carousel');
-    if (!$carrusel.hasClass('slick-initialized')) {
-      $carrusel.slick({
+if (typeof $ !== 'undefined' && $.fn && $.fn.slick && $('.carousel').length) {$(function () {
+    const $carrusel =$('.carousel');
+    if (!$carrusel.hasClass('slick-initialized')) {$carrusel.slick({
         centerMode: true,
         centerPadding: '60px',
         prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
