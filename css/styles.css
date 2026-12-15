@@ -1095,3 +1095,18 @@ input[type="radio"] {
   max-width: 100%;
   overflow: hidden;
 }
+
+/* Evita que .kpis (flex/grid) colapse el ancho del carrusel Slick */
+.kpis.carousel.slick-initialized {
+  display: block !important;
+  width: 100%;
+}
+
+.carousel .slick-list {
+  width: 100%;
+  overflow: hidden;
+}
+
+.carousel .slick-slide {
+  padding: 0 0.5rem;
+}
