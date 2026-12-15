@@ -371,3 +371,95 @@ async function eliminarPropiedad(id) {
     alert('No se pudo eliminar: ' + (err.message || 'Intenta de nuevo.'));
   }
 }
+
+// ---------- Exportar catálogo a CSV compatible con Meta / WhatsApp Business ----------
+function escaparCeldaCSV(valor) {
+  const texto = String(valor ?? '').replace(/\r?\n/g, ' ').trim();
+  return `"${texto.replace(/"/g, '""')}"`;
+}
+
+function exportarCatalogoMetaCSV() {
+  const entradas = Object.entries(propiedadesCache);
+  if (!entradas.length) {
+    alert('No hay propiedades cargadas para exportar.');
+    return;
+  }
+
+  const encabezados = [
+    'id',
+    'title',
+    'description',
+    'availability',
+    'condition',
+    'price',
+    'link',
+    'image_link',
+    'brand',
+    'custom_label_0',
+    'custom_label_1',
+    'custom_label_2'
+  ];
+
+  // Construye la URL pública de catalogo.html automáticamente
+  const urlCatalogo = window.location.protocol.startsWith('http')
+    ? new URL('catalogo.html', window.location.href).href
+    : 'https://cami-og.github.io/PW-EMMA-INMOBILIARIA/catalogo.html';
+
+  let sinImagen = 0;
+  const filas = [encabezados.join(',')];
+
+  for (const [id, p] of entradas) {
+    if (!p.imagenUrl) sinImagen++;
+
+    const ubicacion = [p.colonia, p.ciudad].filter(Boolean).join(', ');
+    const medidas = [
+      p.m2Construccion ? `${p.m2Construccion} m² construcción` : '',
+      p.m2Terreno ? `${p.m2Terreno} m² terreno` : ''
+    ].filter(Boolean).join(' · ');
+
+    const descripcion = [
+      p.resumen,
+      ubicacion ? `Ubicación: ${ubicacion}.` : '',
+      medidas ? `Superficie: ${medidas}.` : '',
+      p.fichaTecnica
+    ].filter(Boolean).join(' ') || 'Propiedad disponible en Oaxaca con asesoría de Emma Inmobiliaria.';
+
+    const precioNumero = (Number(p.precio) || 0).toFixed(2);
+
+    const fila = [
+      id,
+      (p.titulo || 'Propiedad en Oaxaca').slice(0, 200),
+      descripcion.slice(0, 9000),
+      'in stock',
+      'new',
+      `${precioNumero} MXN`,
+      urlCatalogo,
+      p.imagenUrl || '',
+      'Emma Inmobiliaria',
+      p.operacion === 'renta' ? 'Renta' : 'Venta',
+      capitalize(p.tipo || ''),
+      ubicacion
+    ].map(escaparCeldaCSV);
+
+    filas.push(fila.join(','));
+  }
+
+  // \uFEFF asegura que Excel y Meta lean correctamente acentos y la letra ñ
+  const csvContenido = '\uFEFF' + filas.join('\r\n');
+  const blob = new Blob([csvContenido], { type: 'text/csv;charset=utf-8;' });
+  const enlace = document.createElement('a');
+  const fecha = new Date().toISOString().slice(0, 10);
+
+  enlace.href = URL.createObjectURL(blob);
+  enlace.download = `catalogo-emma-meta-${fecha}.csv`;
+  document.body.appendChild(enlace);
+  enlace.click();
+  document.body.removeChild(enlace);
+  URL.revokeObjectURL(enlace.href);
+
+  if (sinImagen > 0) {
+    alert(`Se descargó el CSV con ${entradas.length} propiedad(es). Nota: ${sinImagen} propiedad(es) no tienen foto; Meta exige imagen para publicarlas en WhatsApp.`);
+  }
+}
+
+document.getElementById('btn-exportar-csv')?.addEventListener('click', exportarCatalogoMetaCSV);
