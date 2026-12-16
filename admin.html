@@ -240,13 +240,11 @@
         </fieldset>
 
         <fieldset>
-          <legend>Foto</legend>
-          <label class="field">Imagen principal
-            <input type="file" id="f-imagen" accept="image/*" />
-          </label>
-          <img id="img-preview" alt="Vista previa" />
-          <p class="disclaimer" style="margin-top:.4rem">La foto se comprime automáticamente. Si editas una
-            propiedad y no eliges una foto nueva, se conserva la actual.</p>
+          <legend>Fotos </legend>
+          <label for="f-imagen">Seleccionar fotos</label>
+          <input id="f-imagen" type="file" accept="image/*" multiple />
+          <small class="help">Puedes elegir varias fotos a la vez o agregarlas por partes (máx. 15). La primera será la portada en el catálogo.</small>
+          <div id="galeria-preview" class="galeria-admin"></div>
         </fieldset>
 
         <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
@@ -274,7 +272,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="js/firebase-config.js"></script>
-  <script src="js/admin.js?v=3"></script>
+  <script src="js/admin.js?v=4"></script>
 </body>
 
 </html>
