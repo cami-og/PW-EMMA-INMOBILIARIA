@@ -1110,3 +1110,168 @@ input[type="radio"] {
 .carousel .slick-slide {
   padding: 0 0.5rem;
 }
+/* ============================================================
+   GALERÍA DE FOTOS (ADMIN Y MODAL DE FICHA TÉCNICA)
+   ============================================================ */
+.photo-count {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+/* Cuadrícula de miniaturas en admin.html */
+.galeria-admin {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.galeria-thumb {
+  position: relative;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  border: 2px solid #e5e0d8;
+  aspect-ratio: 4 / 3;
+  background: #f5f2ed;
+}
+
+.galeria-thumb.is-portada {
+  border-color: #2f7a67;
+}
+
+.galeria-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.galeria-thumb .badge-portada,
+.galeria-thumb .btn-portada {
+  position: absolute;
+  left: 0.3rem;
+  bottom: 0.3rem;
+  font-size: 0.7rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.35rem;
+  border: none;
+}
+
+.galeria-thumb .badge-portada {
+  background: #2f7a67;
+  color: #fff;
+  font-weight: 600;
+}
+
+.galeria-thumb .btn-portada {
+  background: rgba(255, 255, 255, 0.92);
+  color: #222;
+  cursor: pointer;
+}
+
+.galeria-thumb .btn-quitar-foto {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(176, 0, 32, 0.9);
+  color: #fff;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+/* Visor de galería dentro del modal de ficha técnica */
+.modal-galeria {
+  margin-bottom: 1rem;
+}
+
+.modal-visor {
+  position: relative;
+  background: #141414;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 380px;
+}
+
+.modal-visor img {
+  width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+  display: block;
+}
+
+.modal-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.88);
+  color: #111;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.modal-nav.prev { left: 0.6rem; }
+.modal-nav.next { right: 0.6rem; }
+
+.modal-counter {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+
+.modal-thumbs {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding: 0.5rem 0 0.2rem;
+}
+
+.modal-thumbs button {
+  flex: 0 0 68px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  cursor: pointer;
+  background: #eee;
+}
+
+.modal-thumbs button.active {
+  border-color: #2f7a67;
+}
+
+.modal-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
