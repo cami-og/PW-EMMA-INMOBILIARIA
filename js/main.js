@@ -52,16 +52,15 @@ function formatPrecio(precio, operacion) {
   return operacion === 'renta' ? formateado + '/mes' : formateado;
 }
 
-function crearTarjeta(id, p) {
-  const esRenta = p.operacion === 'renta';
-  const article = document.createElement('article');
-  article.className = 'card';
-  article.dataset.tipo = p.tipo || '';
-  article.dataset.operacion = p.operacion || '';
-  article.dataset.id = id;
-  article.dataset.tags = [p.titulo, p.colonia, p.ciudad, p.tipo, p.resumen]
-    .filter(Boolean).join(' ').toLowerCase();
+function obtenerImagenesPropiedad(p) {
+  if (Array.isArray(p?.imagenes) && p.imagenes.length > 0) {
+    return p.imagenes.filter(Boolean);
+  }
+  return p?.imagenUrl ? [p.imagenUrl] : [];
+}
 
+function crearUrlWhatsApp(p) {
+  const esRenta = p.operacion === 'renta';
   const precioTexto = formatPrecio(p.precio, p.operacion);
   const ubicacionTexto = [p.colonia, p.ciudad].filter(Boolean).join(', ');
   const mensajeWa = [
@@ -72,12 +71,30 @@ function crearTarjeta(id, p) {
     `• Precio: ${precioTexto}`
   ].filter(Boolean).join('\n');
 
-  const urlWa = `https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(mensajeWa)}`;
+  return `https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(mensajeWa)}`;
+}
+
+function crearTarjeta(id, p) {
+  const esRenta = p.operacion === 'renta';
+  const imgs = obtenerImagenesPropiedad(p);
+  const portada = imgs[0] || PLACEHOLDER_IMG;
+
+  const article = document.createElement('article');
+  article.className = 'card';
+  article.dataset.tipo = p.tipo || '';
+  article.dataset.operacion = p.operacion || '';
+  article.dataset.id = id;
+  article.dataset.tags = [p.titulo, p.colonia, p.ciudad, p.tipo, p.resumen]
+    .filter(Boolean).join(' ').toLowerCase();
+
+  const precioTexto = formatPrecio(p.precio, p.operacion);
+  const urlWa = crearUrlWhatsApp(p);
 
   article.innerHTML = `
     <div style="position:relative">
       <span class="label"${esRenta ? ' style="background:#2f7a67"' : ''}>${esRenta ? 'En renta' : 'En venta'}</span>
-      <img src="${escapeHtml(p.imagenUrl || PLACEHOLDER_IMG)}" alt="${escapeHtml(p.titulo || 'Propiedad')}" loading="lazy" />
+      ${imgs.length > 1 ? `<span class="photo-count">📷 ${imgs.length}</span>` : ''}
+      <img src="${escapeHtml(portada)}" alt="${escapeHtml(p.titulo || 'Propiedad')}" loading="lazy" />
     </div>
     <div class="pad npadding">
       <h3 style="margin:.25rem 0">${escapeHtml(p.titulo || '')}</h3>
@@ -157,9 +174,27 @@ filtroTipo?.addEventListener('change', aplicarFiltros);
 filtroOp?.addEventListener('change', aplicarFiltros);
 filtroBuscar?.addEventListener('input', aplicarFiltros);
 
-// Modal de ficha técnica
+// Modal de ficha técnica con galería de fotos
 const modal = document.getElementById('modal');
 const modalContent = document.getElementById('modal-content');
+let galeriaModalFotos = [];
+let galeriaModalIndice = 0;
+
+function actualizarFotoModal(nuevoIndice) {
+  if (!galeriaModalFotos.length) return;
+  const total = galeriaModalFotos.length;
+  galeriaModalIndice = ((nuevoIndice % total) + total) % total;
+
+  const imgPrincipal = document.getElementById('modal-foto-activa');
+  const contadorEl = document.getElementById('modal-foto-contador');
+  if (imgPrincipal) imgPrincipal.src = galeriaModalFotos[galeriaModalIndice];
+  if (contadorEl) contadorEl.textContent = `${galeriaModalIndice + 1} / ${total}`;
+
+  document.querySelectorAll('#modal-thumbs button').forEach((btn, idx) => {
+    btn.classList.toggle('active', idx === galeriaModalIndice);
+  });
+}
+
 function abrirFicha(id) {
   const p = propiedadesCache[id];
   if (!p) {
@@ -167,16 +202,75 @@ function abrirFicha(id) {
     modal.showModal();
     return;
   }
+
+  galeriaModalFotos = obtenerImagenesPropiedad(p);
+  galeriaModalIndice = 0;
+
+  let galeriaHtml = '';
+  if (galeriaModalFotos.length > 0) {
+    const flechasHtml = galeriaModalFotos.length > 1
+      ? `<button type="button" class="modal-nav prev" data-nav="-1" aria-label="Foto anterior">‹</button>
+         <button type="button" class="modal-nav next" data-nav="1" aria-label="Foto siguiente">›</button>
+         <span id="modal-foto-contador" class="modal-counter">1 / ${galeriaModalFotos.length}</span>`
+      : '';
+
+    const thumbsHtml = galeriaModalFotos.length > 1
+      ? `<div id="modal-thumbs" class="modal-thumbs">
+          ${galeriaModalFotos.map((url, idx) => `
+            <button type="button" class="${idx === 0 ? 'active' : ''}" data-thumb="${idx}">
+              <img src="${escapeHtml(url)}" alt="Miniatura ${idx + 1}" loading="lazy" />
+            </button>
+          `).join('')}
+        </div>`
+      : '';
+
+    galeriaHtml = `
+      <div class="modal-galeria">
+        <div class="modal-visor">
+          <img id="modal-foto-activa" src="${escapeHtml(galeriaModalFotos[0])}" alt="${escapeHtml(p.titulo || 'Propiedad')}" />
+          ${flechasHtml}
+        </div>
+        ${thumbsHtml}
+      </div>
+    `;
+  }
+
+  const detallesSuperficie = [
+    p.m2Construccion ? `<li>Construcción: ${escapeHtml(p.m2Construccion)} m²</li>` : '',
+    p.m2Terreno ? `<li>Terreno: ${escapeHtml(p.m2Terreno)} m²</li>` : ''
+  ].filter(Boolean).join('');
+
   const items = (p.fichaTecnica || '')
     .split('\n').map(l => l.trim()).filter(Boolean)
     .map(l => `<li>${escapeHtml(l)}</li>`).join('');
+
+  const urlWa = crearUrlWhatsApp(p);
+
   modalContent.innerHTML = `
-    <h3>${escapeHtml(p.titulo || '')} – Ficha técnica</h3>
-    <ul>${items}</ul>
+    <h3>${escapeHtml(p.titulo || '')}</h3>
+    <div class="price" style="margin-bottom:.75rem">${formatPrecio(p.precio, p.operacion)}</div>
+    ${galeriaHtml}
+    <ul>${detallesSuperficie}${items}</ul>
     ${p.mapaUrl ? `<p>Ubicación aproximada: <a href="${escapeHtml(p.mapaUrl)}" target="_blank" rel="noopener">Ver en el mapa</a></p>` : ''}
+    <div style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap">
+      <a class="btn" href="${urlWa}" target="_blank" rel="noopener" style="background:#128C7E;border-color:#128C7E;color:#fff">💬 Consultar por WhatsApp</a>
+    </div>
   `;
   modal.showModal();
 }
+
+modalContent?.addEventListener('click', (e) => {
+  const btnNav = e.target.closest('[data-nav]');
+  if (btnNav) {
+    actualizarFotoModal(galeriaModalIndice + Number(btnNav.dataset.nav));
+    return;
+  }
+  const btnThumb = e.target.closest('[data-thumb]');
+  if (btnThumb) {
+    actualizarFotoModal(Number(btnThumb.dataset.thumb));
+  }
+});
+
 function cerrarModal() { modal?.close(); }
 window.abrirFicha = abrirFicha;
 window.cerrarModal = cerrarModal;
@@ -220,9 +314,11 @@ contenedorCards?.addEventListener('click', (e) => {
 });
 
 // Inicializar Slick Carousel (solo en index.html)
-if (typeof $ !== 'undefined' && $.fn && $.fn.slick && $('.carousel').length) {$(function () {
-    const $carrusel =$('.carousel');
-    if (!$carrusel.hasClass('slick-initialized')) {$carrusel.slick({
+if (typeof $ !== 'undefined' && $.fn && $.fn.slick && $('.carousel').length) {
+  $(function () {
+    const $carrusel = $('.carousel');
+    if (!$carrusel.hasClass('slick-initialized')) {
+      $carrusel.slick({
         centerMode: true,
         centerPadding: '60px',
         prevArrow: "<img src='img/atras.png' class='prev' alt='Anterior'>",
