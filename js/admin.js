@@ -1,12 +1,12 @@
-
 // ============================================================
-// PANEL DE ADMINISTRACIÓN — login, Cloudinary y Firestore REST API
+// PANEL DE ADMINISTRACIÓN — login, galería en Cloudinary y Firestore REST API
 // ============================================================
 const auth = firebase.auth();
 
 //datos de cloudinary
 const CLOUDINARY_CLOUD_NAME = 'k7i2j46i';
 const CLOUDINARY_UPLOAD_PRESET = 'emma_unsigned';
+const MAX_FOTOS = 15;
 
 const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 const FIRESTORE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/propiedades`;
@@ -28,26 +28,44 @@ function formatPrecio(precio, operacion) {
   return operacion === 'renta' ? formateado + '/mes' : formateado;
 }
 
-// Convierte un objeto JS al formato de campos de Firestore REST API
+// Compatible con propiedades nuevas (array `imagenes`) y anteriores (`imagenUrl`)
+function obtenerImagenesPropiedad(p) {
+  if (Array.isArray(p?.imagenes) && p.imagenes.length > 0) {
+    return p.imagenes.filter(Boolean);
+  }
+  return p?.imagenUrl ? [p.imagenUrl] : [];
+}
+
+// Convierte valores JS (incluidos arrays) al formato de Firestore REST API
+function toFirestoreValue(val) {
+  if (val === null || val === undefined) {
+    return { nullValue: null };
+  }
+  if (val instanceof Date) {
+    return { timestampValue: val.toISOString() };
+  }
+  if (Array.isArray(val)) {
+    const values = val.map(item => toFirestoreValue(item));
+    return { arrayValue: values.length ? { values } : {} };
+  }
+  if (typeof val === 'number') {
+    return { doubleValue: val };
+  }
+  if (typeof val === 'boolean') {
+    return { booleanValue: val };
+  }
+  return { stringValue: String(val) };
+}
+
 function toFirestoreFields(obj) {
   const fields = {};
   for (const [key, val] of Object.entries(obj)) {
-    if (val === null || val === undefined) {
-      fields[key] = { nullValue: null };
-    } else if (val instanceof Date) {
-      fields[key] = { timestampValue: val.toISOString() };
-    } else if (typeof val === 'number') {
-      fields[key] = { doubleValue: val };
-    } else if (typeof val === 'boolean') {
-      fields[key] = { booleanValue: val };
-    } else {
-      fields[key] = { stringValue: String(val) };
-    }
+    fields[key] = toFirestoreValue(val);
   }
   return fields;
 }
 
-// Comprime la imagen en el navegador y devuelve un Blob ligero (JPEG)
+// Comprime cada imagen en el navegador (~150 KB JPEG) antes de subirla
 function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -67,7 +85,7 @@ function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
         canvas.height = height;
         canvas.getContext('2d').drawImage(img, 0, 0, width, height);
         canvas.toBlob(
-          (blob) => blob ? resolve(blob) : reject(new Error('No se pudo comprimir la imagen.')),
+          (blob) => blob ? resolve(blob) : reject(new Error('No se pudo comprimir una imagen.')),
           'image/jpeg',
           calidad
         );
@@ -80,7 +98,7 @@ function comprimirImagenABlob(file, maxDim = 1280, calidad = 0.78) {
   });
 }
 
-// Sube el Blob comprimido a Cloudinary y devuelve la URL pública
+// Sube un Blob comprimido a Cloudinary y devuelve la URL pública
 async function subirACloudinary(blob) {
   if (CLOUDINARY_CLOUD_NAME === 'TU_CLOUD_NAME' || CLOUDINARY_UPLOAD_PRESET === 'TU_UPLOAD_PRESET') {
     throw new Error('Falta configurar CLOUDINARY_CLOUD_NAME y CLOUDINARY_UPLOAD_PRESET en js/admin.js.');
@@ -98,12 +116,12 @@ async function subirACloudinary(blob) {
 
   const json = await resp.json();
   if (!resp.ok) {
-    throw new Error(json?.error?.message || 'Cloudinary rechazó la subida de la imagen.');
+    throw new Error(json?.error?.message || 'Cloudinary rechazó la subida de una imagen.');
   }
   return json.secure_url;
 }
 
-// Escribe, actualiza o borra en Firestore vía HTTP estándar (evita bloqueos de Write/channel)
+// Escribe o actualiza en Firestore vía HTTP estándar
 async function guardarEnFirestoreREST(data, id = '') {
   const user = auth.currentUser;
   if (!user) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
@@ -177,15 +195,23 @@ const fMapa = document.getElementById('f-mapa');
 const fResumen = document.getElementById('f-resumen');
 const fFicha = document.getElementById('f-ficha');
 const fImagen = document.getElementById('f-imagen');
-const imgPreview = document.getElementById('img-preview');
 const formTitle = document.getElementById('form-title');
 const btnGuardar = document.getElementById('btn-guardar');
 const btnCancelar = document.getElementById('btn-cancelar');
 const formMsg = document.getElementById('form-msg');
 const listEl = document.getElementById('prop-list');
 
+let galeriaPreview = document.getElementById('galeria-preview');
+if (!galeriaPreview && fImagen) {
+  galeriaPreview = document.createElement('div');
+  galeriaPreview.id = 'galeria-preview';
+  galeriaPreview.className = 'galeria-admin';
+  fImagen.insertAdjacentElement('afterend', galeriaPreview);
+}
+
 const propiedadesCache = {};
-let imagenComprimidaBlob = null;
+// Lista de items en edición/creación: { tipo: 'url'|'nuevo', url, blob }
+let galeriaItems = [];
 
 // ---------- Login / logout ----------
 loginForm.addEventListener('submit', (e) => {
@@ -212,25 +238,86 @@ auth.onAuthStateChanged(user => {
   }
 });
 
-// ---------- Vista previa de imagen ----------
-fImagen.addEventListener('change', async () => {
-  const file = fImagen.files[0];
-  imagenComprimidaBlob = null;
-  if (!file) {
-    imgPreview.style.display = 'none';
+// ---------- Gestión de galería (hasta 15 fotos) ----------
+function renderGaleriaPreview() {
+  if (!galeriaPreview) return;
+  galeriaPreview.innerHTML = '';
+
+  galeriaItems.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'galeria-thumb' + (idx === 0 ? ' is-portada' : '');
+    card.innerHTML = `
+      <img src="${escapeHtml(item.url)}" alt="Foto ${idx + 1}" />
+      ${idx === 0
+        ? '<span class="badge-portada">★ Portada</span>'
+        : `<button type="button" class="btn-portada" data-portada="${idx}" title="Poner como portada">Portada</button>`}
+      <button type="button" class="btn-quitar-foto" data-quitar="${idx}" title="Quitar foto">✖</button>
+    `;
+    galeriaPreview.appendChild(card);
+  });
+}
+
+galeriaPreview?.addEventListener('click', (e) => {
+  const btnQuitar = e.target.closest('[data-quitar]');
+  if (btnQuitar) {
+    const idx = Number(btnQuitar.dataset.quitar);
+    const eliminado = galeriaItems[idx];
+    if (eliminado?.tipo === 'nuevo' && eliminado.url.startsWith('blob:')) {
+      URL.revokeObjectURL(eliminado.url);
+    }
+    galeriaItems.splice(idx, 1);
+    renderGaleriaPreview();
     return;
   }
 
+  const btnPortada = e.target.closest('[data-portada]');
+  if (btnPortada) {
+    const idx = Number(btnPortada.dataset.portada);
+    const [seleccionada] = galeriaItems.splice(idx, 1);
+    if (seleccionada) {
+      galeriaItems.unshift(seleccionada);
+      renderGaleriaPreview();
+    }
+  }
+});
+
+fImagen.addEventListener('change', async () => {
+  const files = Array.from(fImagen.files || []);
+  if (!files.length) return;
+
+  const disponibles = MAX_FOTOS - galeriaItems.length;
+  if (disponibles <= 0) {
+    formMsg.className = 'msg error';
+    formMsg.textContent = `Ya alcanzaste el máximo de ${MAX_FOTOS} fotos por propiedad.`;
+    fImagen.value = '';
+    return;
+  }
+
+  const aProcesar = files.slice(0, disponibles);
+  if (files.length > disponibles) {
+    formMsg.className = 'msg';
+    formMsg.textContent = `Solo se agregaron ${disponibles} foto(s) para no pasar el límite de ${MAX_FOTOS}.`;
+  } else {
+    formMsg.className = 'msg';
+    formMsg.textContent = `Procesando ${aProcesar.length} foto(s)…`;
+  }
+
   try {
-    const blob = await comprimirImagenABlob(file);
-    imagenComprimidaBlob = blob;
-    imgPreview.src = URL.createObjectURL(blob);
-    imgPreview.style.display = 'block';
-    formMsg.textContent = '';
+    for (const file of aProcesar) {
+      const blob = await comprimirImagenABlob(file);
+      galeriaItems.push({
+        tipo: 'nuevo',
+        url: URL.createObjectURL(blob),
+        blob
+      });
+    }
+    renderGaleriaPreview();
+    if (files.length <= disponibles) formMsg.textContent = '';
   } catch (err) {
-    imgPreview.style.display = 'none';
     formMsg.className = 'msg error';
     formMsg.textContent = err.message;
+  } finally {
+    fImagen.value = '';
   }
 });
 
@@ -241,6 +328,21 @@ propForm.addEventListener('submit', async (e) => {
   formMsg.className = 'msg';
 
   try {
+    const nuevasCount = galeriaItems.filter(i => i.tipo === 'nuevo').length;
+    let subidas = 0;
+    const urlsFinales = [];
+
+    for (const item of galeriaItems) {
+      if (item.tipo === 'url') {
+        urlsFinales.push(item.url);
+      } else {
+        subidas++;
+        formMsg.textContent = `Subiendo foto ${subidas} de ${nuevasCount}…`;
+        const urlCloudinary = await subirACloudinary(item.blob);
+        urlsFinales.push(urlCloudinary);
+      }
+    }
+
     const data = {
       titulo: fTitulo.value.trim(),
       precio: Number(fPrecio.value) || 0,
@@ -253,18 +355,13 @@ propForm.addEventListener('submit', async (e) => {
       mapaUrl: fMapa.value.trim(),
       resumen: fResumen.value.trim(),
       fichaTecnica: fFicha.value,
+      imagenes: urlsFinales,
+      imagenUrl: urlsFinales[0] || ''
     };
-
-    if (fImagen.files[0]) {
-      formMsg.textContent = 'Subiendo foto…';
-      const blob = imagenComprimidaBlob || await comprimirImagenABlob(fImagen.files[0]);
-      data.imagenUrl = await subirACloudinary(blob);
-    }
 
     formMsg.textContent = 'Guardando propiedad…';
     const id = propId.value;
     if (!id) {
-      if (!data.imagenUrl) data.imagenUrl = '';
       data.fechaCreacion = new Date();
     }
 
@@ -283,11 +380,17 @@ propForm.addEventListener('submit', async (e) => {
 });
 
 function resetForm() {
+  galeriaItems.forEach(item => {
+    if (item.tipo === 'nuevo' && item.url.startsWith('blob:')) {
+      URL.revokeObjectURL(item.url);
+    }
+  });
+  galeriaItems = [];
+  renderGaleriaPreview();
+
   propForm.reset();
   propId.value = '';
   fCiudad.value = 'Oaxaca de Juárez';
-  imagenComprimidaBlob = null;
-  imgPreview.style.display = 'none';
   formTitle.textContent = 'Agregar propiedad';
   btnGuardar.textContent = 'Guardar propiedad';
   btnCancelar.style.display = 'none';
@@ -305,13 +408,14 @@ db.collection('propiedades').orderBy('fechaCreacion', 'desc').onSnapshot(snapsho
   snapshot.forEach(doc => {
     const p = doc.data();
     propiedadesCache[doc.id] = p;
+    const imgs = obtenerImagenesPropiedad(p);
     const item = document.createElement('div');
     item.className = 'prop-item card';
     item.innerHTML = `
-      <img src="${escapeHtml(p.imagenUrl || '')}" alt="" />
+      <img src="${escapeHtml(imgs[0] || '')}" alt="" />
       <div class="info">
         <h4>${escapeHtml(p.titulo || '(sin título)')}</h4>
-        <small>${p.operacion === 'renta' ? 'Renta' : 'Venta'} · ${escapeHtml(capitalize(p.tipo || ''))} · ${formatPrecio(p.precio, p.operacion)}</small>
+        <small>${p.operacion === 'renta' ? 'Renta' : 'Venta'} · ${escapeHtml(capitalize(p.tipo || ''))} · ${formatPrecio(p.precio, p.operacion)} · 📷 ${imgs.length} foto(s)</small>
       </div>
       <div class="acciones">
         <button class="btn small" type="button" data-editar="${doc.id}">✏️ Editar</button>
@@ -335,6 +439,8 @@ listEl.addEventListener('click', (e) => {
 function cargarParaEditar(id) {
   const p = propiedadesCache[id];
   if (!p) return;
+
+  resetForm();
   propId.value = id;
   fTitulo.value = p.titulo || '';
   fPrecio.value = p.precio || '';
@@ -347,14 +453,11 @@ function cargarParaEditar(id) {
   fMapa.value = p.mapaUrl || '';
   fResumen.value = p.resumen || '';
   fFicha.value = p.fichaTecnica || '';
-  fImagen.value = '';
-  imagenComprimidaBlob = null;
-  if (p.imagenUrl) {
-    imgPreview.src = p.imagenUrl;
-    imgPreview.style.display = 'block';
-  } else {
-    imgPreview.style.display = 'none';
-  }
+
+  const imgs = obtenerImagenesPropiedad(p);
+  galeriaItems = imgs.map(url => ({ tipo: 'url', url }));
+  renderGaleriaPreview();
+
   formTitle.textContent = 'Editar propiedad';
   btnGuardar.textContent = 'Actualizar propiedad';
   btnCancelar.style.display = 'inline-flex';
@@ -394,13 +497,13 @@ function exportarCatalogoMetaCSV() {
     'price',
     'link',
     'image_link',
+    'additional_image_link',
     'brand',
     'custom_label_0',
     'custom_label_1',
     'custom_label_2'
   ];
 
-  // Construye la URL pública de catalogo.html automáticamente
   const urlCatalogo = window.location.protocol.startsWith('http')
     ? new URL('catalogo.html', window.location.href).href
     : 'https://cami-og.github.io/PW-EMMA-INMOBILIARIA/catalogo.html';
@@ -409,7 +512,8 @@ function exportarCatalogoMetaCSV() {
   const filas = [encabezados.join(',')];
 
   for (const [id, p] of entradas) {
-    if (!p.imagenUrl) sinImagen++;
+    const imgs = obtenerImagenesPropiedad(p);
+    if (!imgs.length) sinImagen++;
 
     const ubicacion = [p.colonia, p.ciudad].filter(Boolean).join(', ');
     const medidas = [
@@ -434,7 +538,8 @@ function exportarCatalogoMetaCSV() {
       'new',
       `${precioNumero} MXN`,
       urlCatalogo,
-      p.imagenUrl || '',
+      imgs[0] || '',
+      imgs.slice(1).join(','),
       'Emma Inmobiliaria',
       p.operacion === 'renta' ? 'Renta' : 'Venta',
       capitalize(p.tipo || ''),
@@ -444,7 +549,6 @@ function exportarCatalogoMetaCSV() {
     filas.push(fila.join(','));
   }
 
-  // \uFEFF asegura que Excel y Meta lean correctamente acentos y la letra ñ
   const csvContenido = '\uFEFF' + filas.join('\r\n');
   const blob = new Blob([csvContenido], { type: 'text/csv;charset=utf-8;' });
   const enlace = document.createElement('a');
